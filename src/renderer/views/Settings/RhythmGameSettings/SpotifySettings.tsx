@@ -187,11 +187,11 @@ export const SpotifySettings: React.FC = () => {
 
       <FormField
         label="Browser Extension"
-        hint="To see every YouTube video playing (not only the last one of each browser), and play, pause or move the very tab: add it to your browser once"
+        hint="To see every YouTube video playing (not only the last one of each browser), play, pause or move the very tab, and import Songsterr songs from your browser: add it to your browser once (again after an update)"
       >
         <div className={cx('groupHint')}>
           {extension?.connected ? (
-            <strong>Connected: every YouTube tab is seen</strong>
+            <strong>Connected: every YouTube tab and Songsterr song is seen</strong>
           ) : (
             <ol className={cx('steps')}>
               <li>

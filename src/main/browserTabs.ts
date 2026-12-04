@@ -28,6 +28,20 @@ export type BrowserTab = {
 const GONE_MS = 5000;
 
 const tabs = new Map<string, { tab: BrowserTab; socket: WebSocket; tabId: number }>();
+
+/** A Songsterr song opened in a browser tab (Songsterr's own data, from the page) */
+export type SongsterrTab = { key: string; url: string; song: { songId: number } & object };
+
+const songsterrTabs = new Map<string, { tab: SongsterrTab; socket: WebSocket; tabId: number }>();
+
+/** Parts asked to a Songsterr tab, waiting for its answer (by request id) */
+type PartFile = { text?: string; error?: string };
+const partRequests = new Map<
+  number,
+  { resolve: (files: PartFile[]) => void; reject: (e: Error) => void; timeout: NodeJS.Timeout }
+>();
+let lastPartRequest = 0;
+const PARTS_TIMEOUT_MS = 60000;
 let server: WebSocketServer | null = null;
 let lastConnection = 0;
 
@@ -52,15 +66,38 @@ export function startBrowserTabs() {
     lastConnection = Date.now();
     const connection = connections;
     socket.on('message', (data) => {
-      let message: { type?: string; tab?: number; state?: Omit<BrowserTab, 'key'> | null };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let message: any;
       try {
         message = JSON.parse(String(data));
       } catch (e) {
         return;
       }
-      if (message.type !== 'state' || typeof message.tab !== 'number') return;
+      if (typeof message?.tab !== 'number') return;
       const key = `${connection}:${message.tab}`;
-      const { state } = message;
+      if (message.type === 'songsterr') {
+        const songsterr = message.state;
+        if (!songsterr?.song?.songId || typeof songsterr.url !== 'string') {
+          songsterrTabs.delete(key);
+        } else {
+          songsterrTabs.set(key, {
+            tab: { key, url: songsterr.url, song: songsterr.song },
+            socket,
+            tabId: message.tab,
+          });
+        }
+        return;
+      }
+      if (message.type === 'songsterrParts') {
+        const request = partRequests.get(Number(message.id));
+        if (!request) return;
+        partRequests.delete(Number(message.id));
+        clearTimeout(request.timeout);
+        request.resolve(Array.isArray(message.files) ? message.files : []);
+        return;
+      }
+      if (message.type !== 'state') return;
+      const { state } = message as { state?: Omit<BrowserTab, 'key'> | null };
       if (!state?.id) {
         tabs.delete(key);
         return;
@@ -85,6 +122,9 @@ export function startBrowserTabs() {
       [...tabs.keys()].forEach((key) => {
         if (key.startsWith(`${connection}:`)) tabs.delete(key);
       });
+      [...songsterrTabs.keys()].forEach((key) => {
+        if (key.startsWith(`${connection}:`)) songsterrTabs.delete(key);
+      });
     });
   });
 }
@@ -93,6 +133,7 @@ export function stopBrowserTabs() {
   server?.close();
   server = null;
   tabs.clear();
+  songsterrTabs.clear();
 }
 
 /** The extension is there (a browser connected lately) */
@@ -124,4 +165,26 @@ export function controlTab(key: string, action: 'play' | 'pause' | 'seek' | 'rat
       rate: action === 'rate' ? value : undefined,
     })
   );
+}
+
+/** The Songsterr songs opened in the browsers (the newest last) */
+export const listSongsterrTabs = () => [...songsterrTabs.values()].map(({ tab }) => tab);
+
+/**
+ * A song's parts (their files), loaded by the Songsterr tab that has the song open, the way
+ * its own player loads them: each part's text, or its error
+ */
+export function fetchSongsterrParts(key: string, urls: string[]): Promise<PartFile[]> {
+  const entry = songsterrTabs.get(key);
+  if (!entry) return Promise.reject(new Error('The Songsterr tab was closed'));
+  lastPartRequest += 1;
+  const id = lastPartRequest;
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      partRequests.delete(id);
+      reject(new Error('The Songsterr tab did not answer'));
+    }, PARTS_TIMEOUT_MS);
+    partRequests.set(id, { resolve, reject, timeout });
+    entry.socket.send(JSON.stringify({ type: 'songsterrParts', tab: entry.tabId, id, urls }));
+  });
 }

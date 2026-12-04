@@ -5,12 +5,78 @@ import {
   getSongsterrSearchUrl,
   getSongsterrTracks,
   isSongsterrUrl,
-  readSongsterrPage,
   readSongsterrSearch,
   readSongsterrTrack,
   songFromSongsterr,
+  SongsterrSong,
 } from './songsterr';
 import { estimateFirstChordMs } from './spotifySync';
+
+/** How long a Songsterr song opened in the browser is waited for (ms) */
+const SONGSTERR_WAIT_MS = 45000;
+
+/** The song's id in a Songsterr address ("...-tab-s2170129", "...-s2170129t0") */
+const songsterrIdOf = (url: string) => Number(url.match(/-s(\d+)(t\d+)?(\/|\?|#|$)/)?.[1]) || null;
+
+const isSongsterrSong = (song: unknown): song is SongsterrSong => {
+  const s = song as Partial<SongsterrSong> | null;
+  return !!s?.songId && !!s.revisionId && !!s.image && Array.isArray(s.tracks);
+};
+
+/**
+ * The browser tab that has the Songsterr song open: Songsterr's pages are for browsers, so
+ * the song is opened there (when no tab has it) and read by MIDI Jar's browser extension
+ */
+async function songsterrTabFor(url: string) {
+  const songId = songsterrIdOf(url);
+  const find = async () =>
+    (await window.app.songsterr.tabs())
+      .filter((tab) => (songId ? tab.song.songId === songId : tab.url === url))
+      .pop();
+  let tab = await find();
+  if (tab) return tab;
+
+  const { connected } = await window.app.youtube.extension();
+  await window.app.songsterr.open(url);
+  const until = Date.now() + SONGSTERR_WAIT_MS;
+  while (!tab && Date.now() < until) {
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1000);
+    });
+    // eslint-disable-next-line no-await-in-loop
+    tab = await find();
+  }
+  if (tab) return tab;
+  throw new Error(
+    connected
+      ? 'the song was opened in your browser: import again once its page is loaded'
+      : "Songsterr songs are read from your browser: add MIDI Jar's browser extension (Rhythm Game settings), then import again"
+  );
+}
+
+/** A Songsterr song, from the browser tab that has it open */
+async function importFromSongsterr(url: string) {
+  const tab = await songsterrTabFor(url);
+  const { song, key } = tab;
+  if (!isSongsterrSong(song)) throw new Error('the Songsterr page has no song');
+  // the notes of the rhythm guitar, bass, lead and melody, with their timing (every instrument
+  // of the song), loaded by the tab, one at a time
+  const refs = getSongsterrTracks(song);
+  const files = await window.app.songsterr.parts(
+    key,
+    refs.map(({ url: part }) => part)
+  );
+  const tracks: Parameters<typeof songFromSongsterr>[1] = [];
+  refs.forEach(({ role, name }, i) => {
+    const text = files[i]?.text;
+    if (text) tracks.push({ role, name, track: readSongsterrTrack(text) });
+  });
+  if (!tracks.length) {
+    throw new Error(`the song's parts could not be loaded (${files[0]?.error ?? 'no answer'})`);
+  }
+  return songFromSongsterr(song, tracks, url);
+}
 
 /**
  * A song from the web: a web address (Songsterr, Ultimate Guitar, chord sites), or a song
@@ -28,29 +94,9 @@ export async function importSongFromWeb(text: string): Promise<Omit<ImportedSong
     if (!found) throw new Error(`no Songsterr song found for "${address}"`);
     fullAddress = found;
   }
-  const page = await window.app.fetchPage(fullAddress);
-  const songsterr = isSongsterrUrl(fullAddress) ? readSongsterrPage(page) : null;
-  let result: ReturnType<typeof parseSongPage>;
-  if (songsterr) {
-    // Songsterr: the notes of the rhythm guitar, bass, lead and melody, with their timing
-    // (every instrument of the song, a few at a time)
-    const refs = getSongsterrTracks(songsterr);
-    const tracks: Parameters<typeof songFromSongsterr>[1] = [];
-    for (let i = 0; i < refs.length; i += 6) {
-      // eslint-disable-next-line no-await-in-loop
-      const batch = await Promise.all(
-        refs.slice(i, i + 6).map(async ({ role, name, url }) => ({
-          role,
-          name,
-          track: readSongsterrTrack(await window.app.fetchPage(url)),
-        }))
-      );
-      tracks.push(...batch);
-    }
-    result = songFromSongsterr(songsterr, tracks, fullAddress);
-  } else {
-    result = parseSongPage(page, fullAddress);
-  }
+  const result: ReturnType<typeof parseSongPage> = isSongsterrUrl(fullAddress)
+    ? await importFromSongsterr(fullAddress)
+    : parseSongPage(await window.app.fetchPage(fullAddress), fullAddress);
   if ('error' in result) throw new Error(result.error);
   return { ...result, url: fullAddress };
 }

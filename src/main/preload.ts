@@ -27,6 +27,16 @@ const registerListener =
 export const AppApi = {
   quit: () => ipcRenderer.send('app:quit'),
   fetchPage: (url: string): Promise<string> => ipcRenderer.invoke('app:fetchPage', url),
+  /** the Songsterr songs opened in the browser (with MIDI Jar's extension) */
+  songsterr: {
+    tabs: (): Promise<{ key: string; url: string; song: { songId: number } & object }[]> =>
+      ipcRenderer.invoke('songsterr:tabs'),
+    /** a song's parts, loaded by the tab that has it open */
+    parts: (key: string, urls: string[]): Promise<{ text?: string; error?: string }[]> =>
+      ipcRenderer.invoke('songsterr:parts', key, urls),
+    /** opens a Songsterr page in the browser */
+    open: (url: string): Promise<void> => ipcRenderer.invoke('songsterr:open', url),
+  },
   /** the sound played by the computer: chunks of samples, and when the last one was heard */
   sound: {
     /** (the song's link: a YouTube video is heard alone) */

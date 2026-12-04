@@ -7,6 +7,11 @@ window.os = {
 window.app = {
   quit: jest.fn(),
   fetchPage: jest.fn(),
+  songsterr: {
+    tabs: jest.fn(),
+    parts: jest.fn(),
+    open: jest.fn(),
+  },
   sound: {
     start: jest.fn(),
     stop: jest.fn(),

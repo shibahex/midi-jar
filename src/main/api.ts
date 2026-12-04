@@ -32,7 +32,12 @@ import * as youtube from './youtube';
 import * as playback from './playback';
 import { startCapture, stopCapture } from './soundCapture';
 import { stopMediaSessions } from './mediaSessions';
-import { isConnected as isExtensionConnected, stopBrowserTabs } from './browserTabs';
+import {
+  fetchSongsterrParts,
+  isConnected as isExtensionConnected,
+  listSongsterrTabs,
+  stopBrowserTabs,
+} from './browserTabs';
 
 function sendToAll(channel: string, ...args: unknown[]) {
   const windows = BrowserWindow.getAllWindows();
@@ -246,8 +251,12 @@ const MAX_PAGE_SIZE = 10 * 1024 * 1024;
 
 /** Fetches a web page (a song's chords), from the main process to avoid cross-site limits */
 ipcMain.handle('app:fetchPage', async (_event, url: string) => {
-  const { protocol } = new URL(url);
+  const { protocol, hostname, pathname } = new URL(url);
   if (protocol !== 'https:' && protocol !== 'http:') throw new Error('Not a web address');
+  // Songsterr's song pages are for browsers (they check): they come from the browser extension
+  if (/(^|\.)songsterr\.com$/i.test(hostname) && !pathname.startsWith('/api/')) {
+    throw new Error('Songsterr pages are read from your browser');
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
@@ -267,6 +276,20 @@ ipcMain.handle('app:fetchPage', async (_event, url: string) => {
   } finally {
     clearTimeout(timeout);
   }
+});
+
+/* SONGSTERR (the songs opened in the browser, told by the browser extension) */
+
+ipcMain.handle('songsterr:tabs', () => listSongsterrTabs());
+ipcMain.handle('songsterr:parts', (_event, key: string, urls: string[]) =>
+  fetchSongsterrParts(key, urls)
+);
+ipcMain.handle('songsterr:open', async (_event, url: string) => {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== 'https:' || !/(^|\.)songsterr\.com$/i.test(hostname)) {
+    throw new Error('Not a Songsterr page');
+  }
+  await shell.openExternal(url);
 });
 
 /* SPOTIFY */
