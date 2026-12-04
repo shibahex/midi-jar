@@ -36,6 +36,15 @@ export const AppApi = {
       ipcRenderer.invoke('songsterr:parts', key, urls),
     /** opens a Songsterr page in the browser */
     open: (url: string): Promise<void> => ipcRenderer.invoke('songsterr:open', url),
+    /** opens a song in a Songsterr window of MIDI Jar, read once its page is there */
+    window: (
+      url: string
+    ): Promise<{
+      key: string;
+      url: string;
+      song: { songId: number } & object;
+    }> => ipcRenderer.invoke('songsterr:window', url),
+    closeWindow: (key: string): Promise<void> => ipcRenderer.invoke('songsterr:closeWindow', key),
   },
   /** the sound played by the computer: chunks of samples, and when the last one was heard */
   sound: {

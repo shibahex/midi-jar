@@ -36,14 +36,12 @@ const guitar: SongsterrTrack = {
 
 const app = window.app as unknown as {
   fetchPage: jest.Mock;
-  songsterr: { tabs: jest.Mock; parts: jest.Mock; open: jest.Mock };
-  youtube: { extension: jest.Mock };
+  songsterr: { tabs: jest.Mock; parts: jest.Mock; open: jest.Mock; window: jest.Mock };
 };
 
 describe('Songsterr songs, from the browser', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    app.youtube.extension = jest.fn().mockResolvedValue({ path: '', connected: true });
   });
 
   it('reads the song from the tab that has it open, never fetching Songsterr itself', async () => {
@@ -60,19 +58,15 @@ describe('Songsterr songs, from the browser', () => {
     expect(app.songsterr.open).not.toHaveBeenCalled();
   });
 
-  it('opens the song in the browser when no tab has it', async () => {
-    jest.useFakeTimers();
-    app.songsterr.tabs
-      .mockResolvedValueOnce([])
-      .mockResolvedValue([{ key: '1:9', url: `${URL}t0`, song }]);
+  it('reads the song in a Songsterr window of MIDI Jar when no browser tab has it', async () => {
+    app.songsterr.tabs.mockResolvedValue([]);
+    app.songsterr.window.mockResolvedValue({ key: 'window:1', url: URL, song });
     app.songsterr.parts.mockResolvedValue([{ text: JSON.stringify(guitar) }]);
 
-    const imported = importSongFromWeb(URL);
-    await jest.advanceTimersByTimeAsync(1500);
-    await imported;
+    await importSongFromWeb(URL);
 
-    expect(app.songsterr.open).toHaveBeenCalledWith(URL);
-    expect(app.songsterr.parts).toHaveBeenCalledWith('1:9', expect.any(Array));
-    jest.useRealTimers();
+    expect(app.songsterr.window).toHaveBeenCalledWith(URL);
+    expect(app.songsterr.parts).toHaveBeenCalledWith('window:1', expect.any(Array));
+    expect(app.fetchPage).not.toHaveBeenCalled();
   });
 });

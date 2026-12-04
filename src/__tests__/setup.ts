@@ -11,6 +11,8 @@ window.app = {
     tabs: jest.fn(),
     parts: jest.fn(),
     open: jest.fn(),
+    window: jest.fn(),
+    closeWindow: jest.fn(),
   },
   sound: {
     start: jest.fn(),

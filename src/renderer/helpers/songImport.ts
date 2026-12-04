@@ -12,9 +12,6 @@ import {
 } from './songsterr';
 import { estimateFirstChordMs } from './spotifySync';
 
-/** How long a Songsterr song opened in the browser is waited for (ms) */
-const SONGSTERR_WAIT_MS = 45000;
-
 /** The song's id in a Songsterr address ("...-tab-s2170129", "...-s2170129t0") */
 const songsterrIdOf = (url: string) => Number(url.match(/-s(\d+)(t\d+)?(\/|\?|#|$)/)?.[1]) || null;
 
@@ -24,42 +21,26 @@ const isSongsterrSong = (song: unknown): song is SongsterrSong => {
 };
 
 /**
- * The browser tab that has the Songsterr song open: Songsterr's pages are for browsers, so
- * the song is opened there (when no tab has it) and read by MIDI Jar's browser extension
+ * Where the Songsterr song is read: a browser tab that has it open (MIDI Jar's browser
+ * extension tells), else a Songsterr window of MIDI Jar, opened for it (Songsterr's pages are
+ * for browsers)
  */
 async function songsterrTabFor(url: string) {
   const songId = songsterrIdOf(url);
-  const find = async () =>
-    (await window.app.songsterr.tabs())
-      .filter((tab) => (songId ? tab.song.songId === songId : tab.url === url))
-      .pop();
-  let tab = await find();
-  if (tab) return tab;
-
-  const { connected } = await window.app.youtube.extension();
-  await window.app.songsterr.open(url);
-  const until = Date.now() + SONGSTERR_WAIT_MS;
-  while (!tab && Date.now() < until) {
-    // eslint-disable-next-line no-await-in-loop
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1000);
-    });
-    // eslint-disable-next-line no-await-in-loop
-    tab = await find();
-  }
-  if (tab) return tab;
-  throw new Error(
-    connected
-      ? 'the song was opened in your browser: import again once its page is loaded'
-      : "Songsterr songs are read from your browser: add MIDI Jar's browser extension (Rhythm Game settings), then import again"
-  );
+  const tab = (await window.app.songsterr.tabs())
+    .filter((t) => (songId ? t.song.songId === songId : t.url === url))
+    .pop();
+  return tab ?? window.app.songsterr.window(url);
 }
 
-/** A Songsterr song, from the browser tab that has it open */
+/** A Songsterr song, read from its page (a browser tab, or a window of MIDI Jar) */
 async function importFromSongsterr(url: string) {
   const tab = await songsterrTabFor(url);
   const { song, key } = tab;
-  if (!isSongsterrSong(song)) throw new Error('the Songsterr page has no song');
+  if (!isSongsterrSong(song)) {
+    window.app.songsterr.closeWindow(key).catch(() => {});
+    throw new Error('the Songsterr page has no song');
+  }
   // the notes of the rhythm guitar, bass, lead and melody, with their timing (every instrument
   // of the song), loaded by the tab, one at a time
   const refs = getSongsterrTracks(song);

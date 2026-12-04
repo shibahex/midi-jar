@@ -38,6 +38,12 @@ import {
   listSongsterrTabs,
   stopBrowserTabs,
 } from './browserTabs';
+import {
+  closeSongsterrWindow,
+  fetchSongsterrWindowParts,
+  isSongsterrWindow,
+  openSongsterrWindow,
+} from './songsterrWindow';
 
 function sendToAll(channel: string, ...args: unknown[]) {
   const windows = BrowserWindow.getAllWindows();
@@ -282,8 +288,13 @@ ipcMain.handle('app:fetchPage', async (_event, url: string) => {
 
 ipcMain.handle('songsterr:tabs', () => listSongsterrTabs());
 ipcMain.handle('songsterr:parts', (_event, key: string, urls: string[]) =>
-  fetchSongsterrParts(key, urls)
+  isSongsterrWindow(key) ? fetchSongsterrWindowParts(key, urls) : fetchSongsterrParts(key, urls)
 );
+/** opens a song in a Songsterr window of MIDI Jar, and reads it there */
+ipcMain.handle('songsterr:window', (event, url: string) =>
+  openSongsterrWindow(url, BrowserWindow.fromWebContents(event.sender) ?? undefined)
+);
+ipcMain.handle('songsterr:closeWindow', (_event, key: string) => closeSongsterrWindow(key));
 ipcMain.handle('songsterr:open', async (_event, url: string) => {
   const { protocol, hostname } = new URL(url);
   if (protocol !== 'https:' || !/(^|\.)songsterr\.com$/i.test(hostname)) {
