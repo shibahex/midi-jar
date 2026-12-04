@@ -21,9 +21,11 @@ const REFRESH_LOOP_TIMEOUT = 100;
 let loopTimeout: ReturnType<typeof setTimeout> | null = null;
 
 export function getMidiRoutes(): MidiRoute[] {
-  return ((store.get('midi.routes') as MidiRouteRaw[]) || []).map((route) =>
+  const routes = ((store.get('midi.routes') as MidiRouteRaw[]) || []).map((route) =>
     MidiRoute.fromStore(route)
   );
+  // Routes saved before port names were normalized can collapse into duplicates
+  return routes.filter((route, i) => routes.findIndex((r) => r.isSame(route)) === i);
 }
 
 export function setMidiRoutes(routes: MidiRoute[]) {

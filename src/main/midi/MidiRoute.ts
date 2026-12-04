@@ -1,4 +1,5 @@
 import { ApiMidiRoute } from '../types/api';
+import { stablePortName } from './portName';
 
 export interface MidiRouteRaw {
   input: string;
@@ -17,8 +18,8 @@ export class MidiRoute {
   enabled: boolean;
 
   constructor(raw: MidiRouteRaw) {
-    this.input = raw.input;
-    this.output = raw.output;
+    this.input = stablePortName(raw.input);
+    this.output = stablePortName(raw.output);
     this.type = raw.type;
     this.enabled = !!raw.enabled;
   }

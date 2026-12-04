@@ -11,6 +11,7 @@ import { MidiWire } from './MidiWire';
 import { MidiInput } from './MidiInput';
 import { MidiOutput } from './MidiOutput';
 import { getModuleOutputs, sortOutputsFn } from './utils';
+import { stablePortName } from './portName';
 
 const debug = makeDebug('app:midi');
 
@@ -68,7 +69,7 @@ export class MidiDeviceManager extends EventEmitter {
     let changed = false;
     const inputs = [];
     for (let port = 0; port < midiIn.getPortCount(); port += 1) {
-      const name = midiIn.getPortName(port);
+      const name = stablePortName(midiIn.getPortName(port));
       if (!name.match(IGNORE_RTMIDI_REGEX)) {
         inputs.push(name);
         const input = this.inputs.get(name);
@@ -103,12 +104,12 @@ export class MidiDeviceManager extends EventEmitter {
     let changed = false;
     const outputs = [];
     for (let port = 0; port < midiOut.getPortCount(); port += 1) {
-      const name = midiOut.getPortName(port);
+      const name = stablePortName(midiOut.getPortName(port));
       if (!name.match(IGNORE_RTMIDI_REGEX)) {
         outputs.push(name);
         const output = this.outputs.get(name);
         if (!output) {
-          this.outputs.set(name, new MidiOutputDevice(midiOut.getPortName(port), true));
+          this.outputs.set(name, new MidiOutputDevice(name, true));
           changed = true;
         } else if (output instanceof MidiOutputDevice && !output.connected) {
           output.connected = true;
