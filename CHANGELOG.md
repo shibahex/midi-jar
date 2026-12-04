@@ -1,3 +1,23 @@
+# 1.8.0 (2026-12-04)
+
+## Features
+- **ScaleQuiz**: new Scale Quiz and Scale Degrees modules (keys in order, natural keys only, learning keyboard follows the played octave)
+- **RhythmGame**: new rhythm game module with melodies, solo phrases, song import, song library, highway view and practice mode
+- **RhythmGame**: play along with YouTube, the Spotify app or the browser extension, with automatic Spotify sync
+- **RhythmGame**: instruments, guitars, classical sound, volume bars and latency arrows
+- **RhythmGame**: hear the real parts of Songsterr songs
+- **RhythmGame**: any tempo, slowing down with Spotify and YouTube, Esc stops the song
+- **RhythmGame**: every key of a chord must be pressed again for each hit
+- **Quizzes**: chord sets, progressions, learning modes, relative keys, sharps and flats only keys
+- **ChordQuiz**: retry until the correct option
+- **PianoKeyboard**: soft targets
+- **Sound**: built-in sound
+
+## Fixes
+- **MIDI**: devices are found again after a replug or reboot on Linux (the ALSA client number is no longer part of the port name)
+- **Settings**: quiz song and progression lists layout, Settings label in the breadcrumb
+
+
 # 1.7.0 (2024-01-05)
 
 ## Features
