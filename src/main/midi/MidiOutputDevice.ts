@@ -2,6 +2,7 @@ import makeDebug from 'debug';
 import midi, { Output } from '@julusian/midi';
 
 import { MidiMessageHandler, MidiMessage } from '../types/Midi';
+import { stablePortName } from './portName';
 import { ApiMidiOutput } from '../types/api';
 
 const debug = makeDebug('app:midi:MidiOutputDevice');
@@ -31,7 +32,7 @@ export class MidiOutputDevice {
   open() {
     if (this.output.isPortOpen()) return;
     for (let port = 0; port < this.output.getPortCount(); port += 1) {
-      if (this.output.getPortName(port) === this.name) {
+      if (stablePortName(this.output.getPortName(port)) === this.name) {
         debug(`Connecting to ${this.name} port ${port}`);
         try {
           this.output.openPort(port);
