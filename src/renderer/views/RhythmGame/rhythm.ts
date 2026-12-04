@@ -328,9 +328,32 @@ export function matchesChord(chromas: number[], playedMidi: number[]) {
   return chromas.every((c) => played.has(c));
 }
 
-/** The keys held are the notes themselves, in their octave (MIDI) */
-export function matchesNotes(notes: number[], playedMidi: number[]) {
-  return notes.length > 0 && notes.every((note) => playedMidi.includes(note));
+/** A key held: when it was pressed (song time), and whether it played a note already */
+export type KeyPress = { time: number; used: boolean };
+
+/**
+ * The keys held that play a part's notes, each pressed for them: not used by a note before, nor
+ * pressed before `from`. Every key of a chord is struck again (not one key, the others still held
+ * from the chord before). Null when a note has no such key. Strict octaves (shift: how far the
+ * notes are moved, as shown): each note in its octave; else in any octave
+ */
+export function freshKeysFor(
+  hit: Hit,
+  held: number[],
+  presses: Map<number, KeyPress>,
+  from: number,
+  shift: number | null
+): number[] | null {
+  const fresh = (m: number) => {
+    const press = presses.get(m);
+    return !!press && !press.used && press.time >= from;
+  };
+  if (shift !== null && hit.notes) {
+    const notes = hit.notes.map((m) => m + shift);
+    return notes.every((m) => held.includes(m) && fresh(m)) ? notes : null;
+  }
+  const keys = held.filter((m) => hit.chromas.includes(m % 12) && fresh(m));
+  return hit.chromas.every((c) => keys.some((m) => m % 12 === c)) ? keys : null;
 }
 
 /** How a hit is judged, from how early or late it was played */

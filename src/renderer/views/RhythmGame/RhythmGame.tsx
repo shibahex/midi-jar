@@ -73,7 +73,7 @@ import {
   isOpen,
   judge,
   matchesChord,
-  matchesNotes,
+  freshKeysFor,
   RhythmChord,
   Section,
   SongRhythm,
@@ -2255,29 +2255,23 @@ const RhythmGame: React.FC = () => {
         gamePlaysSlowerRef.current
       );
       // a note's keys pressed a little early (before it could be judged) and held into it: played
-      // when it comes (not by a key that played a note already)
+      // when it comes (each key pressed for it, not one that played a note already)
       if (!listeningRef.current && heldNotes.current.length) {
         const early = EARLY_MS * rateRef.current;
-        const keysHeld = heldNotes.current;
-        const shift = strictShiftRef.current;
         hitsRef.current
           .filter((h) => h.notes && isOpen(h) && t >= h.time)
           .forEach((h) => {
-            const notes = h.notes as number[];
-            const wanted = (m: number) =>
-              shift === null ? h.chromas.includes(m % 12) : notes.some((n) => n + shift === m);
-            const all =
-              shift === null
-                ? matchesChord(h.chromas, keysHeld)
-                : matchesNotes(
-                    notes.map((n) => n + shift),
-                    keysHeld
-                  );
-            const presses = keysHeld.filter(wanted).map((m) => keyPresses.current.get(m));
-            const fresh = presses.some((p) => p && !p.used && p.time >= h.time - early);
-            if (!all || !fresh) return;
-            presses.forEach((p) => {
-              if (p) p.used = true;
+            const keys = freshKeysFor(
+              h,
+              heldNotes.current,
+              keyPresses.current,
+              h.time - early,
+              strictShiftRef.current
+            );
+            if (!keys) return;
+            keys.forEach((m) => {
+              const press = keyPresses.current.get(m);
+              if (press) press.used = true;
             });
             hitsRef.current = hitsRef.current.map((x) =>
               x.id === h.id ? { ...x, result: 'good' } : x
@@ -2412,9 +2406,9 @@ const RhythmGame: React.FC = () => {
     });
     const heard = songTime.current - latencyRef.current * rateRef.current;
     pressed.forEach((m) => keyPresses.current.set(m, { time: heard, used: false }));
-    // (the keys just pressed played a note: not again for the next one)
-    const spendPresses = () =>
-      pressed.forEach((m) => {
+    // (the keys just pressed, and the ones that played the note: not again for the next one)
+    const spendPresses = (keys: number[]) =>
+      [...pressed, ...keys].forEach((m) => {
         const press = keyPresses.current.get(m);
         if (press) press.used = true;
       });
@@ -2438,29 +2432,29 @@ const RhythmGame: React.FC = () => {
     // notes: each new key is played (legato is fine); chords: released between hits
     const playsNotes = hitsRef.current.some((h) => h.notes);
     if (playsNotes ? !pressed.length : !armed.current) return;
-    // a note is hit by a key just pressed, the other notes of the hit held
-    // (strict octaves: a part's notes where the keyboard shows them, moved by octaves)
-    const strictNotes = (h: Hit) => {
-      const shift = strictShiftRef.current;
-      return shift !== null && h.notes ? h.notes.map((m) => m + shift) : null;
-    };
-    const matches = (h: Hit) => {
-      const strict = strictNotes(h);
-      if (strict) {
-        return matchesNotes(strict, playedMidiNotes) && pressed.some((m) => strict.includes(m));
-      }
-      return (
-        matchesChord(h.chromas, playedMidiNotes) &&
-        (!h.notes || pressed.some((m) => h.chromas.includes(m % 12)))
+    // the keys that play a hit, or null. A part's notes: each key pressed for them (not one that
+    // played a note already: a chord is struck again, not one key of it with the others still
+    // held), one of them just now (strict octaves: where the keyboard shows them, moved by
+    // octaves). A chord: its notes held
+    const playedBy = (h: Hit): number[] | null => {
+      if (!h.notes) return matchesChord(h.chromas, playedMidiNotes) ? playedMidiNotes : null;
+      const keys = freshKeysFor(
+        h,
+        playedMidiNotes,
+        keyPresses.current,
+        h.time - EARLY_MS * rateRef.current,
+        strictShiftRef.current
       );
+      return keys && keys.some((m) => pressed.includes(m)) ? keys : null;
     };
 
     // waiting on a note: playing it starts the song again
     if (waitingRef.current !== null) {
       const waitedHit = hitsRef.current.find((h) => h.id === waitingRef.current);
-      if (waitedHit && matches(waitedHit)) {
+      const keys = waitedHit && playedBy(waitedHit);
+      if (waitedHit && keys) {
         armed.current = false;
-        spendPresses();
+        spendPresses(keys);
         waitingRef.current = null;
         setWaiting(null);
         lastReal.current = performance.now();
@@ -2481,7 +2475,7 @@ const RhythmGame: React.FC = () => {
     // the first one still open that the keys play (the same note again and again: the one
     // due, not the next one)
     const target = hitsRef.current
-      .filter((h) => isOpen(h) && Math.abs(h.time - t) <= window && matches(h))
+      .filter((h) => isOpen(h) && Math.abs(h.time - t) <= window && playedBy(h))
       .sort((a, b) => a.time - b.time)[0];
     if (!target) return;
 
@@ -2491,7 +2485,7 @@ const RhythmGame: React.FC = () => {
     if (result) {
       hitOffsets.current.push(offset);
       armed.current = false;
-      spendPresses();
+      spendPresses(playedBy(target) ?? []);
       // every 4 hits in a row (6 after slowing down): back up to speed, or faster when speeding up
       const recording = spotifyOnRef.current;
       const slowsDown =
