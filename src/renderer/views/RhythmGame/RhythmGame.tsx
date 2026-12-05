@@ -435,6 +435,16 @@ const MIN_RATE = 0.25;
 type Phase = 'ready' | 'playing' | 'done';
 
 /**
+ * Notes named like the key of the song (C# minor: sharps): E major sharps, F major flats,
+ * C major and A minor as preferred
+ */
+function keySharps(keyLabel: string, preferSharps: boolean) {
+  const [tonic, mode] = keyLabel.replace('♯', '#').replace('♭', 'b').split(' ');
+  const { alteration } = /^min/i.test(mode ?? '') ? Key.minorKey(tonic) : Key.majorKey(tonic);
+  return alteration > 0 || (alteration === 0 && preferSharps);
+}
+
+/**
  * Rhythm game: the chords of a song scroll toward a hit line in time with the beat,
  * play each one as it reaches the line. The song is revealed at the end.
  */
@@ -572,11 +582,7 @@ const RhythmGame: React.FC = () => {
           fromBeat,
           toBeat
         );
-        // notes named like the key of the song (C# minor: sharps)
-        // (E major: sharps, F major: flats, C major and A minor: as preferred)
-        const [tonic, mode] = r.keyLabel.replace('♯', '#').replace('♭', 'b').split(' ');
-        const { alteration } = /^min/i.test(mode ?? '') ? Key.minorKey(tonic) : Key.majorKey(tonic);
-        const sharps = alteration > 0 || (alteration === 0 && preferSharps);
+        const sharps = keySharps(r.keyLabel, preferSharps);
         if (events.length) {
           const noteHits = buildNoteHits(events, playTempo, sharps);
           return repeatsRef.current === 'each' ? noteHits : mergeRepeats(noteHits, playTempo);
@@ -3246,6 +3252,8 @@ const RhythmGame: React.FC = () => {
   // the chords of the key, with their number: the one to play lit (or told apart when it is
   // not one of them)
   const chordsOfKey = useMemo(() => keyChords(round.keyLabel), [round.keyLabel]);
+  // the falling notes named like the song's key (E major: D♯, not E♭)
+  const songSharps = keySharps(round.keyLabel, accidentals === 'sharp');
   const keyTonic = Note.chroma(Chord.get(chordsOfKey[0]?.name ?? '').tonic ?? '') ?? 0;
   const rootOf = (name: string) => Note.chroma(Chord.get(name).tonic ?? '') ?? -1;
   /**
@@ -3414,7 +3422,8 @@ const RhythmGame: React.FC = () => {
       onTransposeChange={(octaves) => updateSetting('rhythmGame.keyboardTranspose', octaves)}
       songFingers={partFingers.get(nextHit.id)}
       targetColor={nextLane && `hsl(${nextLane.hue} 62% 44%)`}
-      songRange={keyLanes ? keysRange : undefined}
+      // (one range for the whole song: the keyboard never jumps octaves between notes)
+      songRange={keysRange}
       partNotes={nextHit.notes}
       justPlayed={justPlayed}
       onFixedOctaveShiftChange={(shift) => updateSetting('rhythmGame.keyboardOctaveShift', shift)}
@@ -3425,9 +3434,11 @@ const RhythmGame: React.FC = () => {
       <div className={cx('highwayRoad')}>
         {/* the keys of the keyboard below (a part's notes fall onto them) */}
         {keyLanes &&
-          Array.from({ length: keysHigh - keysLow + 1 }, (_, i) => keysLow + i).map((midi) => {
-            const place = keyPlace(midi - keysTranspose);
-            return (
+          Array.from({ length: keysHigh - keysLow + 1 }, (_, i) => keysLow + i)
+            .map((midi) => ({ midi, place: keyPlace(midi - keysTranspose) }))
+            // (the white keys first: a black key's lane lies over the white ones beside it)
+            .sort((a, b) => Number(a.place.black) - Number(b.place.black))
+            .map(({ midi, place }) => (
               <div
                 key={midi}
                 className={cx('highwayKey', {
@@ -3438,8 +3449,7 @@ const RhythmGame: React.FC = () => {
                 })}
                 style={{ left: `${place.left}%`, width: `${place.width}%` }}
               />
-            );
-          })}
+            ))}
         {!keyLanes &&
           highwayLanes.map((lane) => (
             <div
@@ -3502,7 +3512,7 @@ const RhythmGame: React.FC = () => {
                     <span className={cx('gemName')}>
                       {formatSharpsFlats(
                         Midi.midiToNoteName(midi, {
-                          sharps: accidentals === 'sharp',
+                          sharps: songSharps,
                           pitchClass: true,
                         })
                       )}

@@ -187,6 +187,8 @@ const HAND_SPAN = 12;
 /** the left hand above this note, the right one below this one: further from where it plays */
 const LEFT_TOP = 64;
 const RIGHT_BOTTOM = 52;
+/** a chord one hand reaches, split between the hands */
+const SPLIT_COST = 6;
 
 /**
  * What it costs a hand to go from where it is (a note, -1: anywhere) to play notes (low to high):
@@ -243,6 +245,7 @@ export function splitHands(hits: Hit[]): Map<number, Record<Hand, number[]>> {
   noteHits.forEach((hit) => {
     const notes = [...(hit.notes as number[])].sort((a, b) => a - b);
     const options = optionsOf(notes);
+    const splitOne = notes[notes.length - 1] - notes[0] <= HAND_SPAN;
     const next = new Float64Array(size * size).fill(Infinity);
     const back = new Int32Array(size * size).fill(-1);
     const pick = new Int8Array(size * size);
@@ -262,6 +265,8 @@ export function splitHands(hits: Hit[]): Map<number, Record<Hand, number[]>> {
             handCost('right', pitchOf(right), option.right);
           // (the hands crossed: the left one on or above the right one)
           if (newLeft && newRight && pitchOf(newLeft) >= pitchOf(newRight)) c += 30;
+          // (a chord one hand reaches split between both: a power chord A2 E3 A3 is one hand's)
+          if (option.left.length && option.right.length && splitOne) c += SPLIT_COST;
           const to = newLeft * size + newRight;
           if (c < next[to]) {
             next[to] = c;
@@ -353,7 +358,12 @@ export function freshKeysFor(
     return notes.every((m) => held.includes(m) && fresh(m)) ? notes : null;
   }
   const keys = held.filter((m) => hit.chromas.includes(m % 12) && fresh(m));
-  return hit.chromas.every((c) => keys.some((m) => m % 12 === c)) ? keys : null;
+  // a key for every note, in any octave: a note doubled (A2 E3 A3) needs its keys too, not
+  // only its pitch class once
+  const need = (c: number) => (hit.notes ? hit.notes.filter((m) => m % 12 === c).length : 1);
+  return hit.chromas.every((c) => keys.filter((m) => m % 12 === c).length >= need(c))
+    ? keys
+    : null;
 }
 
 /** How a hit is judged, from how early or late it was played */

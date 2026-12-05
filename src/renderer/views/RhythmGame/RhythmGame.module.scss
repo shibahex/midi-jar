@@ -834,12 +834,15 @@ $fs-body: clamp(13px, min(2.3vh, 1.9vw), 19px);
   top: 0;
   bottom: 0;
   box-sizing: border-box;
-  border-right: 1px solid rgba($color-white, 0.07);
+  border-right: 1px solid rgba($color-black, 0.35);
+  // (a white key's lane light, a black key's dark: which kind of key a note is on, at a glance)
+  background: rgba($color-white, 0.1);
   transition: background 0.08s;
 
   &--black {
     border-right: 0;
-    background: rgba($color-black, 0.28);
+    background: rgba($color-black, 0.6);
+    box-shadow: inset 1px 0 0 rgba($color-white, 0.06), inset -1px 0 0 rgba($color-white, 0.06);
   }
 
   &--held {
