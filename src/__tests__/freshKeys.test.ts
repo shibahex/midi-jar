@@ -40,6 +40,13 @@ describe('freshKeysFor', () => {
     expect(freshKeysFor(C_MAJOR, [72, 76, 79], placed, 400, 12)).toEqual([72, 76, 79]);
   });
 
+  it('needs a key for each note of a chord, doubled notes too', () => {
+    const [POWER] = buildNoteHits(strum(1000, [45, 52, 57]), TEMPO, true);
+    expect(freshKeysFor(POWER, [45, 52], pressed({ 45: {}, 52: {} }), 400, null)).toBeNull();
+    const all = pressed({ 45: {}, 52: {}, 69: {} });
+    expect(freshKeysFor(POWER, [45, 52, 69], all, 400, null)).toEqual([45, 52, 69]);
+  });
+
   it('plays a single note with its key, whatever else is held', () => {
     const presses = pressed({ 60: { used: true }, 64: {} });
     expect(freshKeysFor(SINGLE, [60, 64], presses, 400, null)).toEqual([64]);

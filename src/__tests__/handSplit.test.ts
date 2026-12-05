@@ -33,6 +33,19 @@ describe('splitHands', () => {
     const split = splitHands(hits);
     expect(hits.map((h) => (split.get(h.id)?.left.length ? 'L' : 'R')).join('')).toBe('LRRRLRRR');
   });
+
+  it('plays a chord one hand reaches with one hand, not split', () => {
+    // E2, then E4 G4 (the right hand up high), then A5: A2 E3 A3
+    const chord = (time: number, midis: number[]) => midis.map((m) => note(time, m));
+    const hits = buildNoteHits(
+      [...chord(0, [40]), ...chord(500, [64, 67]), ...chord(1000, [45, 52, 57])],
+      TEMPO,
+      true
+    );
+    const split = splitHands(hits);
+    const { left = [], right = [] } = split.get(hits[2].id) ?? {};
+    expect(left.length === 0 || right.length === 0).toBe(true);
+  });
 });
 
 describe('getHandsFingering', () => {
